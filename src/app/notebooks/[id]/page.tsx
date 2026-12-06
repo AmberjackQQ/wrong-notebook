@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { BackButton } from "@/components/ui/back-button";
 import { Plus, House, Pencil } from "lucide-react";
@@ -27,6 +27,10 @@ export default function NotebookDetailPage() {
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
     const [addVocabOpen, setAddVocabOpen] = useState(false);
     const [vocabRefresh, setVocabRefresh] = useState(0);
+    // 深度链接：?paperLevel=来源名（来自打印统计页），进入时预置来源筛选且不限打印次数
+    // 注意用 useSearchParams 而非 window.location：软导航首帧时 window.location 尚未更新
+    const searchParams = useSearchParams();
+    const [initialPaperLevel] = useState(() => searchParams.get("paperLevel") || undefined);
 
     useEffect(() => {
         if (params.id) {
@@ -124,7 +128,7 @@ export default function NotebookDetailPage() {
                 {isVocab ? (
                     <VocabularyList subjectId={notebook.id} refreshKey={vocabRefresh} />
                 ) : (
-                    <ErrorList subjectId={notebook.id} subjectName={notebook.name} />
+                    <ErrorList subjectId={notebook.id} subjectName={notebook.name} initialPaperLevel={initialPaperLevel} />
                 )}
 
                 <RenameNotebookDialog

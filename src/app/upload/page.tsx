@@ -13,7 +13,7 @@ import { AnalyzeResponse, Notebook, AppConfig } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { processImageFile } from "@/lib/image-utils";
-import { Upload, BookOpen, Tags, LogOut, BarChart3, PenLine, QrCode } from "lucide-react";
+import { Upload, BookOpen, Tags, LogOut, BarChart3, PenLine, QrCode, Printer } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { BroadcastNotification } from "@/components/broadcast-notification";
 import { signOut } from "next-auth/react";
@@ -712,6 +712,17 @@ function HomeContent() {
                     <UserWelcome />
 
                     <div className="flex items-center gap-2 bg-card p-2 rounded-lg border shadow-sm shrink-0">
+                        <Link href="/print-stats">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="px-2"
+                                title="查看已打印题目"
+                            >
+                                <Printer className="h-4 w-4 mr-1" />
+                                <span className="hidden sm:inline">查看已打印题目</span>
+                            </Button>
+                        </Link>
                         <Link href="/knowledge">
                             <Button
                                 variant="ghost"

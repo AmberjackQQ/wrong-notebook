@@ -39,6 +39,8 @@ import {
 interface ErrorListProps {
     subjectId?: string;
     subjectName?: string;
+    // 深度链接预置的来源筛选（来自打印统计页）：优先于 localStorage 持久化值，且强制不限打印次数
+    initialPaperLevel?: string;
 }
 
 type KnowledgeFilterChange = {
@@ -106,7 +108,7 @@ const getDefaultFilterState = (): FilterState => ({
     sortOrder: "desc",
 });
 
-export function ErrorList({ subjectId, subjectName }: ErrorListProps = {}) {
+export function ErrorList({ subjectId, subjectName, initialPaperLevel }: ErrorListProps = {}) {
     const [items, setItems] = useState<ErrorItem[]>([]);
     const [, setLoading] = useState(true);
 
@@ -116,8 +118,12 @@ export function ErrorList({ subjectId, subjectName }: ErrorListProps = {}) {
     const [masteryFilter, setMasteryFilter] = useState<"all" | "mastered" | "unmastered">(initialFilterState.masteryFilter);
     const [timeFilter, setTimeFilter] = useState<"all" | "week" | "month">(initialFilterState.timeFilter);
     const [gradeFilter, setGradeFilter] = useState(initialFilterState.gradeFilter);
-    const [printCountFilter, setPrintCountFilter] = useState<string>(initialFilterState.printCountFilter);
-    const [paperLevelFilter, setPaperLevelFilter] = useState<string>(initialFilterState.paperLevelFilter);
+    const [printCountFilter, setPrintCountFilter] = useState<string>(
+        initialPaperLevel ? "all" : initialFilterState.printCountFilter
+    );
+    const [paperLevelFilter, setPaperLevelFilter] = useState<string>(
+        initialPaperLevel ?? initialFilterState.paperLevelFilter
+    );
     const [selectedTags, setSelectedTags] = useState<string[]>(initialFilterState.selectedTags);
     const [expandedTags, setExpandedTags] = useState<Set<string>>(new Set());
     // 分页状态
