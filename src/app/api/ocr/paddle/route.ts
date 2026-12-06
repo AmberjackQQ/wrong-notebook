@@ -154,7 +154,7 @@ export async function POST(req: Request) {
             submitBody = JSON.stringify({ fileUrl: image, model: ocrModel, optionalPayload: JSON.parse(optionalPayload) });
             jsonMode = true;
         } else {
-            const match = /^data:([^;,]+);base64,(.+)$/s.exec(image);
+            const match = /^data:([^;,]+);base64,([\s\S]+)$/.exec(image);
             if (!match) {
                 return badRequest("无效的图片数据");
             }
