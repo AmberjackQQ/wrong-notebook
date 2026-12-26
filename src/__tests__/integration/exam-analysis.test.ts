@@ -48,6 +48,7 @@ vi.mock('@/lib/auth', () => ({
 
 vi.mock('@/lib/ai', () => ({
     getAIService: vi.fn(() => mocks.mockAIService),
+    getExamAnalysisAIService: vi.fn(() => mocks.mockAIService),
 }));
 
 import { GET, POST } from '@/app/api/exam-analysis/route';

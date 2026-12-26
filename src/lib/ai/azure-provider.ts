@@ -21,6 +21,7 @@ export interface AzureConfig {
     deploymentName?: string; // 部署名称
     apiVersion?: string;     // API 版本
     model?: string;          // 显示用模型名
+    maxTokens?: number;      // 输出上限
 }
 
 export class AzureOpenAIProvider implements AIService {
@@ -28,6 +29,7 @@ export class AzureOpenAIProvider implements AIService {
     private model: string;
     private deployment: string;
     private endpoint: string;
+    private maxTokens: number;
 
     constructor(config?: AzureConfig) {
         const apiKey = config?.apiKey;
@@ -56,6 +58,7 @@ export class AzureOpenAIProvider implements AIService {
         this.model = config?.model || deployment;
         this.deployment = deployment;
         this.endpoint = endpoint;
+        this.maxTokens = config?.maxTokens ?? 8192;
 
         logger.info({
             provider: 'Azure OpenAI',
@@ -413,7 +416,7 @@ Knowledge Points: ${knowledgePoints.join(", ")}
                 messages: [
                     { role: "user", content: [{ type: "text", text: prompt }, ...imageParts] },
                 ],
-                max_tokens: 8192,
+                max_tokens: this.maxTokens,
             });
 
             const text = response.choices[0]?.message?.content || '';

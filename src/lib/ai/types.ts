@@ -69,6 +69,7 @@ export interface AIConfig {
     apiKey?: string;
     baseUrl?: string;
     model?: string;
+    maxTokens?: number;         // 输出上限（思考型模型如 GLM 的思考内容也计入，试卷分析等长输出场景需调高）
     // Azure OpenAI 特有字段
     azureDeployment?: string;   // Azure 部署名称
     azureApiVersion?: string;   // API 版本 (如 2024-02-15-preview)

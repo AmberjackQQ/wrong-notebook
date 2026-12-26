@@ -20,6 +20,7 @@ export class OpenAIProvider implements AIService {
     private baseURL: string;
     private apiKey: string;
     private isLongCat: boolean;
+    private maxTokens: number;
 
     constructor(config?: AIConfig) {
         const apiKey = config?.apiKey;
@@ -41,6 +42,7 @@ export class OpenAIProvider implements AIService {
         this.baseURL = baseURL || 'https://api.openai.com/v1';
         this.apiKey = apiKey;
         this.isLongCat = this.baseURL.includes('longcat.chat');
+        this.maxTokens = config?.maxTokens ?? 8192;
 
         logger.info({
             provider: 'OpenAI',
@@ -535,7 +537,7 @@ export class OpenAIProvider implements AIService {
                 messages: [
                     { role: "user", content: [{ type: "text", text: prompt }, ...imageParts] },
                 ],
-                max_tokens: 8192,
+                max_tokens: this.maxTokens,
             });
 
             const text = response.choices[0]?.message?.content || '';

@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth";
 import { badRequest, unauthorized, internalError } from "@/lib/api-errors";
 import { createLogger } from "@/lib/logger";
-import { getAIService } from "@/lib/ai";
+import { getExamAnalysisAIService } from "@/lib/ai";
 import type { ExamAnalysisImage } from "@/lib/ai/types";
 
 const logger = createLogger('api:exam-analysis');
@@ -116,7 +116,7 @@ export async function POST(req: Request) {
         const studentImages: ExamAnalysisImage[] = [];
         for (const f of studentFiles) studentImages.push(await toImage(f));
 
-        const ai = getAIService();
+        const ai = getExamAnalysisAIService();
         const result = await ai.analyzeExamPaper(paperImages, studentImages, {
             studentName: studentName || undefined,
             classInfo: classInfo || undefined,

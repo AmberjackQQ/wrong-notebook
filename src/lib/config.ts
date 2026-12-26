@@ -17,6 +17,14 @@ export interface OpenAIInstance {
 
 export interface AppConfig {
     aiProvider: 'gemini' | 'openai' | 'azure';
+    // 试卷分析助手专用 AI 覆盖（不设置时回退 aiProvider）；用于给单个功能指定不同厂商/模型
+    examAnalysisAI?: {
+        provider?: 'gemini' | 'openai' | 'azure';
+        apiKey?: string;
+        baseUrl?: string;
+        model?: string;
+        maxTokens?: number;
+    };
     allowRegistration?: boolean;
     openai?: {
         instances?: OpenAIInstance[];
