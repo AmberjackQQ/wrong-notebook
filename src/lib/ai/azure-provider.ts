@@ -1,8 +1,8 @@
 import { AzureOpenAI } from "openai";
-import { AIService, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult } from "./types";
-import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateReanswerPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, getSubjectLabel } from './prompts';
+import { AIService, ParsedQuestion, DifficultyLevel, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult, ExamAnalysisImage, ExamAnalysisContext, ExamAnalysisResult } from "./types";
+import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateReanswerPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, generateExamAnalysisPrompt, getSubjectLabel } from './prompts';
 import { getAppConfig } from '../config';
-import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml } from './schema';
+import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml, parseExamAnalysisJson } from './schema';
 import { getMathTagsFromDB, getTagsFromDB } from './tag-service';
 import { createLogger } from '../logger';
 import { normalizeMistakeStatusForSave } from '../mistake-status';
@@ -372,6 +372,55 @@ Knowledge Points: ${knowledgePoints.join(", ")}
 
         } catch (error) {
             logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during reanswer');
+            this.handleError(error);
+            throw error;
+        }
+    }
+
+    async analyzeExamPaper(paperImages: ExamAnalysisImage[], studentImages: ExamAnalysisImage[], context: ExamAnalysisContext): Promise<ExamAnalysisResult> {
+        const config = getAppConfig();
+        const studentContext = [
+            context.studentName ? `学生姓名：${context.studentName}` : null,
+            context.classInfo ? `班级/学号：${context.classInfo}` : null,
+            context.examNameHint ? `试卷名提示：${context.examNameHint}` : null,
+            context.hasStudentAnswers ? '已提供学生作答图片（试卷图片之后的图片为学生作答）。' : '未提供学生作答图片，请依据错题记录评分。',
+        ].filter(Boolean).join('\n');
+
+        const prompt = generateExamAnalysisPrompt({
+            studentContext,
+            wrongItemsContext: context.wrongItemsText,
+            customTemplate: config.prompts?.examAnalysis,
+            customExample: config.prompts?.examAnalysisExample,
+        });
+
+        logger.info({
+            provider: 'Azure OpenAI',
+            model: this.model,
+            deployment: this.deployment,
+            paperImages: paperImages.length,
+            studentImages: studentImages.length,
+            hasWrongItems: !!context.wrongItemsText,
+        }, 'Exam Analysis Request');
+
+        try {
+            const imageParts = [...paperImages, ...studentImages].map((img) => ({
+                type: "image_url" as const,
+                image_url: { url: `data:${img.mimeType};base64,${img.data}` },
+            }));
+
+            const response = await this.client.chat.completions.create({
+                model: this.deployment,
+                messages: [
+                    { role: "user", content: [{ type: "text", text: prompt }, ...imageParts] },
+                ],
+                max_tokens: 8192,
+            });
+
+            const text = response.choices[0]?.message?.content || '';
+            if (!text) throw new Error("Empty response from AI");
+            return parseExamAnalysisJson(text);
+        } catch (error) {
+            logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during exam analysis');
             this.handleError(error);
             throw error;
         }

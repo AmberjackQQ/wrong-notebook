@@ -1,6 +1,8 @@
 // Re-export the Zod-validated type from schema.ts
 export type { ParsedQuestionFromSchema as ParsedQuestion } from './schema';
+export type { ExamAnalysisFromSchema as ExamAnalysisResult } from './schema';
 import type { ParsedQuestionFromSchema } from './schema';
+import type { ExamAnalysisFromSchema } from './schema';
 
 // Import and re-export MistakeStatus from the single source of truth
 import type { MistakeStatus } from '../mistake-status';
@@ -39,6 +41,19 @@ export interface ClassifyDocumentResult {
     subject: string | null; // 候选学科列表中的名称，无法判断时为 null
 }
 
+export interface ExamAnalysisImage {
+    data: string; // base64（不含 data: 前缀）
+    mimeType: string;
+}
+
+export interface ExamAnalysisContext {
+    studentName?: string;
+    classInfo?: string;
+    examNameHint?: string; // 试卷名提示（来自文件名/用户输入，供 AI 对照）
+    wrongItemsText?: string; // 错题记录文本（来自错题本按题目来源匹配）
+    hasStudentAnswers: boolean; // 是否提供了学生作答图片
+}
+
 export interface AIService {
     analyzeImage(imageBase64: string, mimeType?: string, language?: 'zh' | 'en', grade?: 7 | 8 | 9 | 10 | 11 | 12 | null, subject?: string | null, gradeSemester?: string | null): Promise<ParsedQuestionFromSchema>;
     generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language?: 'zh' | 'en', difficulty?: DifficultyLevel, gradeSemester?: string | null): Promise<ParsedQuestionFromSchema>;
@@ -47,6 +62,7 @@ export interface AIService {
     suggestKnowledgeTags(questionText: string, options?: KnowledgeTagsOptions): Promise<string[]>;
     generateVocabExamples(word: string, sentence?: string): Promise<VocabExamplesResult>;
     classifyDocument(filename: string, textExcerpt: string, subjectNames: string[]): Promise<ClassifyDocumentResult>;
+    analyzeExamPaper(paperImages: ExamAnalysisImage[], studentImages: ExamAnalysisImage[], context: ExamAnalysisContext): Promise<ExamAnalysisFromSchema>;
 }
 
 export interface AIConfig {

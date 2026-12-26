@@ -38,9 +38,12 @@ export interface AppConfig {
         analyze?: string;
         similar?: string;
         knowledgeTags?: string;
+        examAnalysis?: string; // 试卷分析指令模板
+        examAnalysisExample?: string; // 试卷分析 few-shot 实例
     };
     timeouts?: {
         analyze?: number; // 毫秒
+        examAnalysis?: number; // 毫秒，试卷分析耗时较长，默认 300000
     };
     paddleOcr?: {
         token?: string;
@@ -126,9 +129,12 @@ const DEFAULT_CONFIG: AppConfig = {
         analyze: '',
         similar: '',
         knowledgeTags: '',
+        examAnalysis: '',
+        examAnalysisExample: '',
     },
     timeouts: {
         analyze: 180000,
+        examAnalysis: 300000,
     },
     paddleOcr: {
         // 密钥只从环境变量（.env）或运行时配置读取，不写入代码

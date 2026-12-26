@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
-import { AIService, ParsedQuestion, DifficultyLevel, AIConfig, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult } from "./types";
-import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, getSubjectLabel } from './prompts';
-import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml } from './schema';
+import { AIService, ParsedQuestion, DifficultyLevel, AIConfig, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult, ExamAnalysisImage, ExamAnalysisContext, ExamAnalysisResult } from "./types";
+import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, generateExamAnalysisPrompt, getSubjectLabel } from './prompts';
+import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml, parseExamAnalysisJson } from './schema';
 import { getAppConfig } from '../config';
 import { getMathTagsFromDB, getTagsFromDB } from './tag-service';
 import { createLogger } from '../logger';
@@ -488,6 +488,59 @@ export class GeminiProvider implements AIService {
             return parseClassifyXml(text);
         } catch (error) {
             logger.error({ error, filename }, 'Error during document classification');
+            this.handleError(error);
+            throw error;
+        }
+    }
+
+    async analyzeExamPaper(paperImages: ExamAnalysisImage[], studentImages: ExamAnalysisImage[], context: ExamAnalysisContext): Promise<ExamAnalysisResult> {
+        const config = getAppConfig();
+        const studentContext = [
+            context.studentName ? `学生姓名：${context.studentName}` : null,
+            context.classInfo ? `班级/学号：${context.classInfo}` : null,
+            context.examNameHint ? `试卷名提示：${context.examNameHint}` : null,
+            context.hasStudentAnswers ? '已提供学生作答图片（试卷图片之后的图片为学生作答）。' : '未提供学生作答图片，请依据错题记录评分。',
+        ].filter(Boolean).join('\n');
+
+        const prompt = generateExamAnalysisPrompt({
+            studentContext,
+            wrongItemsContext: context.wrongItemsText,
+            customTemplate: config.prompts?.examAnalysis,
+            customExample: config.prompts?.examAnalysisExample,
+        });
+
+        logger.box('📊 Exam Analysis Request', {
+            provider: 'Gemini',
+            model: this.modelName,
+            paperImages: paperImages.length,
+            studentImages: studentImages.length,
+            hasWrongItems: !!context.wrongItemsText,
+        });
+        logger.box('📝 Full Prompt', prompt);
+
+        try {
+            const contents = [
+                { text: prompt },
+                ...paperImages.map((img) => ({ inlineData: { data: img.data, mimeType: img.mimeType } })),
+                ...studentImages.map((img) => ({ inlineData: { data: img.data, mimeType: img.mimeType } })),
+            ];
+
+            const response = await this.retryOperation(() => this.ai.models.generateContent({
+                model: this.modelName,
+                contents,
+            }));
+
+            const text = response.text || '';
+            logger.box('🤖 AI Raw Response (exam analysis)', { length: text.length, sample: text.substring(0, 800) });
+
+            if (!text) throw new Error("Empty response from AI");
+            const result = parseExamAnalysisJson(text);
+            logger.box('✅ Parsed Exam Analysis', JSON.stringify(result, null, 2).substring(0, 1500));
+            return result;
+        } catch (error) {
+            logger.box('❌ Error during exam analysis', {
+                error: error instanceof Error ? error.message : String(error),
+            });
             this.handleError(error);
             throw error;
         }

@@ -32,6 +32,7 @@ model User {
   customTags KnowledgeTag[] // User's custom tags
   questionSources QuestionSource[] // User's custom question sources
   knowledgeDocs KnowledgeDoc[] // 知识库文档
+  examAnalysisReports ExamAnalysisReport[] // 试卷分析报告
 }
 
 // 统一知识点标签表 (支持无限层级)
@@ -226,4 +227,24 @@ model PracticeRecord {
   isCorrect Boolean?
   
   createdAt DateTime @default(now())
+}
+
+// 数学试卷分析报告
+model ExamAnalysisReport {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  examName    String   // 试卷名（AI 从试卷提取）
+  studentName String?  // 学生姓名
+  classInfo   String?  // 班级/学号等信息
+  score       Int?     // 总得分
+  fullScore   Int?     // 满分
+  sourceName  String?  // 匹配错题用的题目来源
+  resultJson  String   // 完整 ExamAnalysisResult JSON
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }

@@ -6,16 +6,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AppConfig } from "@/types/api";
-import { DEFAULT_ANALYZE_TEMPLATE, DEFAULT_SIMILAR_TEMPLATE, DEFAULT_KNOWLEDGE_TAGS_TEMPLATE } from "@/lib/ai/prompts";
+import { DEFAULT_ANALYZE_TEMPLATE, DEFAULT_SIMILAR_TEMPLATE, DEFAULT_KNOWLEDGE_TAGS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_EXAMPLE } from "@/lib/ai/prompts";
 import { RotateCcw, AlertTriangle, Info } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
-type PromptType = 'analyze' | 'similar' | 'knowledgeTags';
+type PromptType = 'analyze' | 'similar' | 'knowledgeTags' | 'examAnalysis' | 'examAnalysisExample';
 
 const PROMPT_DEFAULTS: Record<PromptType, string> = {
     analyze: DEFAULT_ANALYZE_TEMPLATE,
     similar: DEFAULT_SIMILAR_TEMPLATE,
     knowledgeTags: DEFAULT_KNOWLEDGE_TAGS_TEMPLATE,
+    examAnalysis: DEFAULT_EXAM_ANALYSIS_TEMPLATE,
+    examAnalysisExample: DEFAULT_EXAM_ANALYSIS_EXAMPLE,
 };
 
 interface PromptSettingsProps {
@@ -42,22 +44,30 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
     const [analyzeTemplate, setAnalyzeTemplate] = useState("");
     const [similarTemplate, setSimilarTemplate] = useState("");
     const [knowledgeTagsTemplate, setKnowledgeTagsTemplate] = useState("");
+    const [examAnalysisTemplate, setExamAnalysisTemplate] = useState("");
+    const [examAnalysisExampleTemplate, setExamAnalysisExampleTemplate] = useState("");
 
     const templateState: Record<PromptType, string> = {
         analyze: analyzeTemplate,
         similar: similarTemplate,
         knowledgeTags: knowledgeTagsTemplate,
+        examAnalysis: examAnalysisTemplate,
+        examAnalysisExample: examAnalysisExampleTemplate,
     };
     const templateSetters: Record<PromptType, (value: string) => void> = {
         analyze: setAnalyzeTemplate,
         similar: setSimilarTemplate,
         knowledgeTags: setKnowledgeTagsTemplate,
+        examAnalysis: setExamAnalysisTemplate,
+        examAnalysisExample: setExamAnalysisExampleTemplate,
     };
 
     useEffect(() => {
         setAnalyzeTemplate(config.prompts?.analyze || DEFAULT_ANALYZE_TEMPLATE);
         setSimilarTemplate(config.prompts?.similar || DEFAULT_SIMILAR_TEMPLATE);
         setKnowledgeTagsTemplate(config.prompts?.knowledgeTags || DEFAULT_KNOWLEDGE_TAGS_TEMPLATE);
+        setExamAnalysisTemplate(config.prompts?.examAnalysis || DEFAULT_EXAM_ANALYSIS_TEMPLATE);
+        setExamAnalysisExampleTemplate(config.prompts?.examAnalysisExample || DEFAULT_EXAM_ANALYSIS_EXAMPLE);
     }, [config.prompts]);
 
     const handleReset = (type: PromptType) => {
@@ -108,11 +118,19 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                 { name: "answer_text", description: t.settings?.prompts?.vars?.answerText || "The answer content (may be empty)." },
                 { name: "analysis", description: t.settings?.prompts?.vars?.analysis || "The analysis/explanation content (may be empty)." },
             ],
+            examAnalysis: [
+                { name: "student_context", description: "学生基本信息（姓名/班级/学号/是否提供作答图片）。" },
+                { name: "wrong_items_context", description: "从错题本按题目来源匹配的错题记录文本（JSON）。" },
+                { name: "example_report", description: "few-shot 输出示例（完整的分析报告 JSON）。" },
+            ],
+            examAnalysisExample: [],
         };
         const labelByType: Record<PromptType, string> = {
             analyze: t.settings?.prompts?.customAnalysis || "Custom Analysis Template",
             similar: t.settings?.prompts?.customSimilar || "Custom Similar Question Template",
             knowledgeTags: t.settings?.prompts?.customKnowledgeTags || "Custom Knowledge Tags Template",
+            examAnalysis: "试卷分析指令模板",
+            examAnalysisExample: "试卷分析输出示例",
         };
 
         return (
@@ -154,7 +172,7 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
     return (
         <div className="space-y-4 border rounded-lg p-4 bg-muted/30">
             <Tabs defaultValue="analyze" className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="flex flex-wrap h-auto w-full">
                     <TabsTrigger value="analyze">
                         {t.settings?.prompts?.analysisTab || "Analysis Prompt"}
                     </TabsTrigger>
@@ -163,6 +181,12 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                     </TabsTrigger>
                     <TabsTrigger value="knowledgeTags">
                         {t.settings?.prompts?.knowledgeTagsTab || "Knowledge Tags"}
+                    </TabsTrigger>
+                    <TabsTrigger value="examAnalysis">
+                        试卷分析指令
+                    </TabsTrigger>
+                    <TabsTrigger value="examAnalysisExample">
+                        试卷分析示例
                     </TabsTrigger>
                 </TabsList>
 
@@ -176,6 +200,14 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
 
                 <TabsContent value="knowledgeTags" className="space-y-4 py-4">
                     {renderTemplateTab('knowledgeTags')}
+                </TabsContent>
+
+                <TabsContent value="examAnalysis" className="space-y-4 py-4">
+                    {renderTemplateTab('examAnalysis')}
+                </TabsContent>
+
+                <TabsContent value="examAnalysisExample" className="space-y-4 py-4">
+                    {renderTemplateTab('examAnalysisExample')}
                 </TabsContent>
             </Tabs>
         </div>

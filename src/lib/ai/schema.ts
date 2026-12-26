@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jsonrepair } from 'jsonrepair';
 
 /**
  * Zod schema for validating AI-parsed questions
@@ -61,6 +62,70 @@ export const ClassifyDocumentSchema = z.object({
 });
 
 export type ClassifyDocumentFromSchema = z.infer<typeof ClassifyDocumentSchema>;
+
+/**
+ * 数学试卷分析报告（exam-analysis）：AI 按 prompt 约定返回的 JSON 结构。
+ * 数值字段用 coerce 容忍 AI 输出字符串数字。
+ */
+const LooseNumber = z.coerce.number();
+
+export const ExamAnalysisSchema = z.object({
+    examName: z.string().min(1).catch('数学试卷'),
+    studentName: z.string().optional().default(''),
+    classInfo: z.string().optional().default(''),
+    score: LooseNumber,
+    fullScore: LooseNumber,
+    choiceScore: z.string().optional().default(''),
+    nonChoiceScore: z.string().optional().default(''),
+    overall: z.string().min(1),
+    knowledgeModules: z.array(z.object({ name: z.string(), scorePct: LooseNumber })).default([]),
+    difficulty: z.array(z.object({ level: z.string(), got: LooseNumber, total: LooseNumber })).default([]),
+    literacy: z.array(z.object({ name: z.string(), scorePct: LooseNumber })).default([]),
+    literacyDetails: z.array(z.object({ name: z.string(), got: LooseNumber, total: LooseNumber })).default([]),
+    lossAnalysis: z.object({
+        totalLost: LooseNumber.catch(0),
+        items: z.array(z.object({
+            title: z.string(),
+            lostPoints: LooseNumber.catch(0),
+            questions: z.string().optional().default(''),
+            problem: z.string().optional().default(''),
+            improvement: z.string().optional().default(''),
+        })).default([]),
+    }).default({ totalLost: 0, items: [] }),
+    suggestions: z.array(z.object({
+        title: z.string(),
+        practicePoint: z.string().optional().default(''),
+        selfCheck: z.string().optional().default(''),
+    })).default([]),
+    examTips: z.array(z.string()).default([]),
+});
+
+export type ExamAnalysisFromSchema = z.infer<typeof ExamAnalysisSchema>;
+
+/**
+ * 从 AI 响应文本中提取并解析试卷分析 JSON（容错：markdown 围栏、前后杂文本、可修复的格式错误）
+ */
+export function parseExamAnalysisJson(text: string): ExamAnalysisFromSchema {
+    let jsonStr = text.trim();
+    const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (fenceMatch) {
+        jsonStr = fenceMatch[1].trim();
+    }
+    const objStart = jsonStr.indexOf('{');
+    const objEnd = jsonStr.lastIndexOf('}');
+    if (objStart === -1 || objEnd === -1 || objEnd <= objStart) {
+        throw new Error('AI 未返回有效的试卷分析 JSON');
+    }
+    jsonStr = jsonStr.substring(objStart, objEnd + 1);
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(jsonStr);
+    } catch {
+        parsed = JSON.parse(jsonrepair(jsonStr));
+    }
+    return ExamAnalysisSchema.parse(parsed);
+}
 
 /**
  * 解析并校验 AI 返回的分类 XML（<result><docType/><subject/></result>）

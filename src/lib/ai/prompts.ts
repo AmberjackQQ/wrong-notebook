@@ -811,3 +811,175 @@ export function generateClassifyDocumentPrompt(
     subject_names: subjectNames.length > 0 ? subjectNames.join('、') : '（空，subject 一律输出 null）',
   }).trim();
 }
+
+// ============================================================
+// 数学试卷分析助手（exam-analysis）
+// ============================================================
+
+/**
+ * 试卷分析指令模板（可在设置中覆盖：config.prompts.examAnalysis）
+ * 变量：{{student_context}} 学生信息、{{wrong_items_context}} 错题记录、{{example_report}} few-shot 实例
+ */
+export const DEFAULT_EXAM_ANALYSIS_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
+你是一位资深的中学数学试卷分析专家，兼具一线教学与考试评价经验。你的任务是根据教师版试卷（含题目、参考答案、解析与分值）以及学生的作答信息，产出一份专业、具体、可执行的个人试卷分析报告。
+
+【输入说明 (INPUTS)】
+1. 试卷图片（教师版）：完整题目、参考答案、解析、每题分值。这是评分的唯一标准。
+2. 学生作答图片（可能提供）：学生的试卷/答题卡扫描，含手写作答。
+3. 错题记录文本（可能提供）：从错题本按题目来源匹配的错题（含题号、题目、学生错误作答、错因分析、知识点）。表示这些题目学生已确认做错。
+4. 学生基本信息：
+{{student_context}}
+
+【评分与统计规则 (SCORING RULES)】
+1. 逐题判定得分：以教师版答案为标准。有学生作答图片时，按图片中的作答判分（部分正确的解答题给部分分）；没有作答图片时，错题记录中的题目计 0 分（或按解析判断可得部分分），其余题目计满分。
+2. score 为总分，fullScore 为试卷满分；choiceScore/nonChoiceScore 分别统计选择类题型（如"32/40 (80%)"）与非选择类题型（如"38/60 (63%)"），无对应题型时输出空字符串。
+3. 知识板块（knowledgeModules）：按试卷实际考查内容归类（如：直线与方程、圆与方程、椭圆、双曲线、抛物线、立体几何等），scorePct 为该板块得分率（0-100 整数）。
+4. 难度分层（difficulty）：将题目分为基础题/中档题/难题三层，got/total 为该层得分与满分。
+5. 学科素养（literacy 与 literacyDetails）：按数学核心素养（数学抽象、逻辑推理、数学建模、直观想象、数学运算、数据分析）映射每题考查素养与失分，scorePct 为该素养得分率，literacyDetails 给出 got/total。
+6. 数值必须自洽：knowledgeModules、difficulty、literacyDetails 的 total 之和都应等于 fullScore（同一题会同时归入板块/难度/素养三个维度）；score 等于逐题得分之和。
+7. 失分分析（lossAnalysis.items）：按失分根因聚合（如：运算细节失误、解题步骤缺失、概念理解偏差、数学抽象不足），不要逐题流水账。每项给出 title、lostPoints（该项共失几分）、questions（涉及题号，如"11·13"或"选7·选10"）、problem（具体到题目和步骤的问题描述）、improvement（针对性改进方法）。totalLost 为总失分，应等于 fullScore - score。
+8. 学习建议（suggestions）：3-4 项，按优先级排序。每项含 title、practicePoint（练习要点：具体练习内容与数量）、selfCheck（自查标准：可检验的达成条件）。
+9. examTips：3-6 条考前提醒短语（每条 8-14 字，如"运算分步写，结果代回检验"）。
+10. 文风要求：整体情况（overall）为一段 100-150 字的诊断文字，先说掌握较好的板块，再说主要失分板块与集中失分原因，最后给出提升路径。所有文字用简体中文，具体、直接、针对本张试卷，禁止空话套话。
+
+【错题记录】
+{{wrong_items_context}}
+
+【输出示例 (EXAMPLE OUTPUT)】
+以下是一次优秀分析的完整 JSON 输出（仅作格式与深度示范，内容与本试卷无关，不得照抄数值）：
+{{example_report}}
+
+【输出格式 (OUTPUT FORMAT)】
+分析完所有图片与记录后，你的响应必须是且仅是一个 JSON 对象（不要 markdown 代码围栏，不要任何解释文字），结构如下：
+{
+  "examName": string,                       // 试卷名称，从试卷标题提取
+  "studentName": string,                    // 学生姓名，未知则为空字符串
+  "classInfo": string,                      // 班级/学号等信息，未知则为空字符串
+  "score": number,                          // 总得分
+  "fullScore": number,                      // 试卷满分
+  "choiceScore": string,                    // 选择类得分如 "32/40 (80%)"，无则为 ""
+  "nonChoiceScore": string,                 // 非选择类得分如 "38/60 (63%)"，无则为 ""
+  "overall": string,                        // 整体情况诊断段落
+  "knowledgeModules": [{ "name": string, "scorePct": number }],
+  "difficulty": [{ "level": string, "got": number, "total": number }],
+  "literacy": [{ "name": string, "scorePct": number }],
+  "literacyDetails": [{ "name": string, "got": number, "total": number }],
+  "lossAnalysis": { "totalLost": number, "items": [{ "title": string, "lostPoints": number, "questions": string, "problem": string, "improvement": string }] },
+  "suggestions": [{ "title": string, "practicePoint": string, "selfCheck": string }],
+  "examTips": [string]
+}`;
+
+/**
+ * few-shot 实例：人大附中高二上学期数学统练4 的完整分析
+ * 内容转写自 data/数学试卷分析助手试卷分析例子/数学统练四的答题分析.pdf
+ */
+export const DEFAULT_EXAM_ANALYSIS_EXAMPLE = `{
+  "examName": "人大附中高二上学期数学统练4",
+  "studentName": "鲍冠澄",
+  "classInfo": "高二17班 · 学号18",
+  "score": 70,
+  "fullScore": 100,
+  "choiceScore": "32/40 (80%)",
+  "nonChoiceScore": "38/60 (63%)",
+  "overall": "直线与方程、立体几何掌握较好，但圆锥曲线是主要失分板块，尤其难题部分失分严重。失分集中在运算细节（如椭圆方程分母写错、漏除系数）和解题步骤不完整（如未验证特殊情况、未作答）。应优先抓圆锥曲线的标准解题流程和运算准确性，再逐步提升逻辑推理的严谨性。",
+  "knowledgeModules": [
+    { "name": "直线与方程", "scorePct": 100 },
+    { "name": "立体几何", "scorePct": 100 },
+    { "name": "直线与圆", "scorePct": 67 },
+    { "name": "圆锥曲线", "scorePct": 58 }
+  ],
+  "difficulty": [
+    { "level": "基础题", "got": 50, "total": 50 },
+    { "level": "中档题", "got": 15, "total": 19 },
+    { "level": "难题", "got": 5, "total": 31 }
+  ],
+  "literacy": [
+    { "name": "数学运算", "scorePct": 71 },
+    { "name": "直观想象", "scorePct": 100 },
+    { "name": "逻辑推理", "scorePct": 71 },
+    { "name": "数学抽象", "scorePct": 40 },
+    { "name": "数学建模", "scorePct": 0 }
+  ],
+  "literacyDetails": [
+    { "name": "数学运算", "got": 34, "total": 48 },
+    { "name": "直观想象", "got": 14, "total": 14 },
+    { "name": "逻辑推理", "got": 20, "total": 28 },
+    { "name": "数学抽象", "got": 2, "total": 5 },
+    { "name": "数学建模", "got": 0, "total": 5 }
+  ],
+  "lossAnalysis": {
+    "totalLost": 30,
+    "items": [
+      {
+        "title": "运算细节失误",
+        "lostPoints": 10,
+        "questions": "11·13",
+        "problem": "椭圆方程分母计算错误（a²应为10却写成13），双曲线渐近线漏除以3，均因运算步骤不完整或未复查关键系数。",
+        "improvement": "养成逐步分步计算习惯，每步标注依据，结果代回条件验证。"
+      },
+      {
+        "title": "解题步骤缺失",
+        "lostPoints": 9,
+        "questions": "18(II)·18(III)",
+        "problem": "18(II) 未验证直线水平或重合的特殊情形，且未将斜率之和为零整理为对称式代入韦达定理；18(III) 完全未作答，反映对称思维缺乏基础。",
+        "improvement": "总结圆锥曲线中特殊情形验证和对称式构造的模板，并练习面积最值问题的常见解法。"
+      },
+      {
+        "title": "概念理解偏差",
+        "lostPoints": 8,
+        "questions": "选7·选10",
+        "problem": "选7未准确理解直线与半圆有两个交点的几何条件，选10对椭圆与双曲线几何性质的综合判断有误，均因概念理解不深或数形结合不足。",
+        "improvement": "复习直线与圆位置关系的判定方法，强化椭圆、双曲线基本性质对比与数形结合训练。"
+      },
+      {
+        "title": "数学抽象不足",
+        "lostPoints": 3,
+        "questions": "15",
+        "problem": "对方程对应的曲线类型判断不全，且多选题漏选，说明对含根号方程的几何意义及化简过程不熟练。",
+        "improvement": "练习将含根号方程通过平方转化为圆锥曲线标准方程，注意等价性讨论。"
+      }
+    ]
+  },
+  "suggestions": [
+    {
+      "title": "圆锥曲线运算",
+      "practicePoint": "每天完成2道圆锥曲线标准方程求解题，要求写出每一步计算依据，并代回检验。",
+      "selfCheck": "连续3次练习中方程求解完全正确，无系数错误。"
+    },
+    {
+      "title": "解题步骤规范",
+      "practicePoint": "针对第18题类型，整理特殊情形验证和对称式构造的步骤清单，完成3道同类题并对照评分标准自批。",
+      "selfCheck": "步骤完整，特殊情形不遗漏，对称式整理正确。"
+    },
+    {
+      "title": "概念辨析训练",
+      "practicePoint": "重做选7、选10类型题，并补充5道直线与圆、椭圆双曲线性质的综合选择题。",
+      "selfCheck": "选项正确率提升，能清晰解释每个选项的判定依据。"
+    }
+  ],
+  "examTips": [
+    "运算分步写，结果代回检验",
+    "特殊情形先讨论，对称式再代入",
+    "概念辨析多画图，数形结合"
+  ]
+}`;
+
+export interface ExamAnalysisPromptOptions {
+    studentContext?: string;
+    wrongItemsContext?: string;
+    customTemplate?: string;
+    customExample?: string;
+}
+
+/**
+ * 生成试卷分析提示词
+ * @param options - 学生信息、错题记录与自定义模板/实例（可在设置中修改）
+ */
+export function generateExamAnalysisPrompt(options: ExamAnalysisPromptOptions = {}): string {
+    const template = options.customTemplate?.trim() || DEFAULT_EXAM_ANALYSIS_TEMPLATE;
+    return replaceVariables(template, {
+        student_context: options.studentContext?.trim() || '（未提供学生姓名与班级信息）',
+        wrong_items_context: options.wrongItemsContext?.trim() || '（未提供错题记录，请完全依据学生作答图片评分）',
+        example_report: options.customExample?.trim() || DEFAULT_EXAM_ANALYSIS_EXAMPLE,
+    }).trim();
+}
