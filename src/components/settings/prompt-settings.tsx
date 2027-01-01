@@ -6,11 +6,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AppConfig } from "@/types/api";
-import { DEFAULT_ANALYZE_TEMPLATE, DEFAULT_SIMILAR_TEMPLATE, DEFAULT_KNOWLEDGE_TAGS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_EXAMPLE } from "@/lib/ai/prompts";
+import { DEFAULT_ANALYZE_TEMPLATE, DEFAULT_SIMILAR_TEMPLATE, DEFAULT_KNOWLEDGE_TAGS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_TEMPLATE, DEFAULT_EXAM_ANALYSIS_EXAMPLE, DEFAULT_WRONG_QUESTION_ANALYSIS_TEMPLATE, DEFAULT_WRONG_QUESTION_ANALYSIS_EXAMPLE } from "@/lib/ai/prompts";
 import { RotateCcw, AlertTriangle, Info } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
-type PromptType = 'analyze' | 'similar' | 'knowledgeTags' | 'examAnalysis' | 'examAnalysisExample';
+type PromptType = 'analyze' | 'similar' | 'knowledgeTags' | 'examAnalysis' | 'examAnalysisExample' | 'wrongQuestionAnalysis' | 'wrongQuestionAnalysisExample';
 
 const PROMPT_DEFAULTS: Record<PromptType, string> = {
     analyze: DEFAULT_ANALYZE_TEMPLATE,
@@ -18,6 +18,8 @@ const PROMPT_DEFAULTS: Record<PromptType, string> = {
     knowledgeTags: DEFAULT_KNOWLEDGE_TAGS_TEMPLATE,
     examAnalysis: DEFAULT_EXAM_ANALYSIS_TEMPLATE,
     examAnalysisExample: DEFAULT_EXAM_ANALYSIS_EXAMPLE,
+    wrongQuestionAnalysis: DEFAULT_WRONG_QUESTION_ANALYSIS_TEMPLATE,
+    wrongQuestionAnalysisExample: DEFAULT_WRONG_QUESTION_ANALYSIS_EXAMPLE,
 };
 
 interface PromptSettingsProps {
@@ -46,6 +48,8 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
     const [knowledgeTagsTemplate, setKnowledgeTagsTemplate] = useState("");
     const [examAnalysisTemplate, setExamAnalysisTemplate] = useState("");
     const [examAnalysisExampleTemplate, setExamAnalysisExampleTemplate] = useState("");
+    const [wrongQuestionAnalysisTemplate, setWrongQuestionAnalysisTemplate] = useState("");
+    const [wrongQuestionAnalysisExampleTemplate, setWrongQuestionAnalysisExampleTemplate] = useState("");
 
     const templateState: Record<PromptType, string> = {
         analyze: analyzeTemplate,
@@ -53,6 +57,8 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
         knowledgeTags: knowledgeTagsTemplate,
         examAnalysis: examAnalysisTemplate,
         examAnalysisExample: examAnalysisExampleTemplate,
+        wrongQuestionAnalysis: wrongQuestionAnalysisTemplate,
+        wrongQuestionAnalysisExample: wrongQuestionAnalysisExampleTemplate,
     };
     const templateSetters: Record<PromptType, (value: string) => void> = {
         analyze: setAnalyzeTemplate,
@@ -60,6 +66,8 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
         knowledgeTags: setKnowledgeTagsTemplate,
         examAnalysis: setExamAnalysisTemplate,
         examAnalysisExample: setExamAnalysisExampleTemplate,
+        wrongQuestionAnalysis: setWrongQuestionAnalysisTemplate,
+        wrongQuestionAnalysisExample: setWrongQuestionAnalysisExampleTemplate,
     };
 
     useEffect(() => {
@@ -68,6 +76,8 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
         setKnowledgeTagsTemplate(config.prompts?.knowledgeTags || DEFAULT_KNOWLEDGE_TAGS_TEMPLATE);
         setExamAnalysisTemplate(config.prompts?.examAnalysis || DEFAULT_EXAM_ANALYSIS_TEMPLATE);
         setExamAnalysisExampleTemplate(config.prompts?.examAnalysisExample || DEFAULT_EXAM_ANALYSIS_EXAMPLE);
+        setWrongQuestionAnalysisTemplate(config.prompts?.wrongQuestionAnalysis || DEFAULT_WRONG_QUESTION_ANALYSIS_TEMPLATE);
+        setWrongQuestionAnalysisExampleTemplate(config.prompts?.wrongQuestionAnalysisExample || DEFAULT_WRONG_QUESTION_ANALYSIS_EXAMPLE);
     }, [config.prompts]);
 
     const handleReset = (type: PromptType) => {
@@ -124,6 +134,12 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                 { name: "example_report", description: "few-shot 输出示例（完整的分析报告 JSON）。" },
             ],
             examAnalysisExample: [],
+            wrongQuestionAnalysis: [
+                { name: "student_context", description: "学生基本信息（姓名/班级/题目来源/是否附带错题图片）。" },
+                { name: "wrong_items_context", description: "所选题目来源的错题清单文本（JSON，含教材章节路径）。" },
+                { name: "example_report", description: "few-shot 输出示例（完整的错题分析报告 JSON）。" },
+            ],
+            wrongQuestionAnalysisExample: [],
         };
         const labelByType: Record<PromptType, string> = {
             analyze: t.settings?.prompts?.customAnalysis || "Custom Analysis Template",
@@ -131,6 +147,8 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
             knowledgeTags: t.settings?.prompts?.customKnowledgeTags || "Custom Knowledge Tags Template",
             examAnalysis: "试卷分析指令模板",
             examAnalysisExample: "试卷分析输出示例",
+            wrongQuestionAnalysis: "错题分析指令模板",
+            wrongQuestionAnalysisExample: "错题分析输出示例",
         };
 
         return (
@@ -188,6 +206,12 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
                     <TabsTrigger value="examAnalysisExample">
                         试卷分析示例
                     </TabsTrigger>
+                    <TabsTrigger value="wrongQuestionAnalysis">
+                        错题分析指令
+                    </TabsTrigger>
+                    <TabsTrigger value="wrongQuestionAnalysisExample">
+                        错题分析示例
+                    </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="analyze" className="space-y-4 py-4">
@@ -208,6 +232,14 @@ export function PromptSettings({ config, onUpdate }: PromptSettingsProps) {
 
                 <TabsContent value="examAnalysisExample" className="space-y-4 py-4">
                     {renderTemplateTab('examAnalysisExample')}
+                </TabsContent>
+
+                <TabsContent value="wrongQuestionAnalysis" className="space-y-4 py-4">
+                    {renderTemplateTab('wrongQuestionAnalysis')}
+                </TabsContent>
+
+                <TabsContent value="wrongQuestionAnalysisExample" className="space-y-4 py-4">
+                    {renderTemplateTab('wrongQuestionAnalysisExample')}
                 </TabsContent>
             </Tabs>
         </div>

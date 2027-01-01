@@ -983,3 +983,148 @@ export function generateExamAnalysisPrompt(options: ExamAnalysisPromptOptions = 
         example_report: options.customExample?.trim() || DEFAULT_EXAM_ANALYSIS_EXAMPLE,
     }).trim();
 }
+
+/**
+ * 错题分析指令模板（可在设置中覆盖：config.prompts.wrongQuestionAnalysis）
+ * 变量：{{student_context}} 学生信息、{{wrong_items_context}} 错题清单、{{example_report}} few-shot 实例
+ */
+export const DEFAULT_WRONG_QUESTION_ANALYSIS_TEMPLATE = `【角色与核心任务 (ROLE AND CORE TASK)】
+你是一位资深的中学数学学习诊断专家，兼具一线教学与学情分析经验。你的任务是综合错题本中多个题目来源的全部错题记录（含学生错误作答、错因分析与正确解析，可能附题目/作答图片），产出一份专业、具体、可执行的个人错题分析报告，帮助学生定位薄弱板块与深层错因。
+
+【输入说明 (INPUTS)】
+1. 错题清单文本（JSON 数组）：每条含 source（题目来源）、questionNumber（题号）、questionText（题目）、wrongAnswerText（学生错误作答）、mistakeAnalysis（教师/系统错因分析）、analysis（正确解析）、knowledgePoints（知识点）、chapterPath（知识点在教材中的章节路径，如"高二上 / 第2章 圆锥曲线 / 2.1 椭圆"，用于定位教材进度）。
+2. 错题图片（可能提供）：按清单顺序排列，每题可能附题目原图与学生作答图，用于补充文字无法表达的几何图形、函数图像与书写细节。
+3. 学生基本信息：
+{{student_context}}
+
+【分析规则 (ANALYSIS RULES)】
+1. reportType 固定输出 "wrongQuestions"；totalQuestions 为清单中错题总数。
+2. 知识板块（knowledgeModules）：按错题的知识点归类（相近知识点可合并），scorePct 为该板块掌握度估算（0-100 整数）：错题越多、错误越深层（概念层 > 运算层），掌握度越低；未出现在清单中的板块不要输出。
+3. difficulty 输出空数组（错题分析无卷面难度分账）。
+4. 学科素养（literacy）：估算各核心素养的短板程度，scorePct 越低表示该素养越薄弱（依据错题在这些素养上的分布与错误深度）；literacyDetails 输出空数组。
+5. 数值必须自洽：lossAnalysis.items 各项 lostPoints（该项涉及的错题数）之和应等于 totalQuestions；totalLost 即 totalQuestions。
+6. 失分分析（lossAnalysis.items）：按错因根因聚合（如：运算细节失误、概念理解偏差、数形结合不足、解题步骤不完整、综合方法缺失），不要逐题流水账。每项给出 title、lostPoints（涉及题数）、questions（题号，跨来源时加来源前缀区分，如"统练四 11·周测三 17"）、problem（具体到题目和步骤的问题描述）、improvement（针对性改进方法）。
+7. 学习建议（suggestions）：3-4 项，按优先级排序。每项含 title、practicePoint（练习要点：具体练习内容与数量）、selfCheck（自查标准：可检验的达成条件）。
+8. examTips：3-6 条提醒短语（每条 8-14 字，针对本次暴露的薄弱习惯）。
+9. 文风要求：overall 为一段 100-150 字的诊断文字，先概括错题反映的整体掌握状况与主要薄弱板块，再指出最集中的错因与素养短板，最后给出提升路径。所有文字用简体中文，具体、直接、针对这批错题，禁止空话套话。
+
+【错题清单】
+{{wrong_items_context}}
+
+【输出示例 (EXAMPLE OUTPUT)】
+以下是一次优秀分析的完整 JSON 输出（仅作格式与深度示范，内容与本批错题无关，不得照抄数值）：
+{{example_report}}
+
+【输出格式 (OUTPUT FORMAT)】
+分析完所有错题记录与图片后，你的响应必须是且仅是一个 JSON 对象（不要 markdown 代码围栏，不要任何解释文字），结构如下：
+{
+  "examName": string,                       // 报告标题，格式如"错题分析：来源A、来源B"
+  "studentName": string,                    // 学生姓名，未知则为空字符串
+  "classInfo": string,                      // 班级/学号等信息，未知则为空字符串
+  "reportType": "wrongQuestions",           // 固定值
+  "totalQuestions": number,                 // 错题总数
+  "overall": string,                        // 整体情况诊断段落
+  "knowledgeModules": [{ "name": string, "scorePct": number }],
+  "difficulty": [],
+  "literacy": [{ "name": string, "scorePct": number }],
+  "literacyDetails": [],
+  "lossAnalysis": { "totalLost": number, "items": [{ "title": string, "lostPoints": number, "questions": string, "problem": string, "improvement": string }] },
+  "suggestions": [{ "title": string, "practicePoint": string, "selfCheck": string }],
+  "examTips": [string]
+}`;
+
+/**
+ * few-shot 实例：由统练四失分点改写的错题分析示例（2 个来源共 8 道错题）
+ */
+export const DEFAULT_WRONG_QUESTION_ANALYSIS_EXAMPLE = `{
+  "examName": "错题分析：高二上数学统练四、周测三",
+  "studentName": "鲍冠澄",
+  "classInfo": "高二17班 · 学号18",
+  "reportType": "wrongQuestions",
+  "totalQuestions": 8,
+  "overall": "两份练习共8道错题，集中在圆锥曲线与直线与圆板块，立体几何基本掌握。最突出的错因是运算细节（分母系数处理、分式方程化简）和概念理解偏差（短轴长与半轴混淆、曲线几何限制遗漏），综合题上设线—联立—韦达的流程还不完整。应优先巩固圆锥曲线基本量的概念辨析和运算规范性，再完整演练解析几何大题流程。",
+  "knowledgeModules": [
+    { "name": "直线与圆", "scorePct": 55 },
+    { "name": "椭圆", "scorePct": 60 },
+    { "name": "双曲线", "scorePct": 40 },
+    { "name": "圆锥曲线综合", "scorePct": 30 }
+  ],
+  "difficulty": [],
+  "literacy": [
+    { "name": "数学运算", "scorePct": 45 },
+    { "name": "直观想象", "scorePct": 70 },
+    { "name": "逻辑推理", "scorePct": 50 },
+    { "name": "数学抽象", "scorePct": 35 },
+    { "name": "数学建模", "scorePct": 25 }
+  ],
+  "literacyDetails": [],
+  "lossAnalysis": {
+    "totalLost": 8,
+    "items": [
+      {
+        "title": "运算细节失误",
+        "lostPoints": 3,
+        "questions": "统练四 11·13·周测三 17",
+        "problem": "统练四第11题将短轴长为2误当半轴b=2，写出x²/13+y²/4=1（正确为x²/10+y²=1）；第13题由4/a²−4/(9a²)=1解a²时漏掉分母9写成32；周测三第17题分式方程通分后未约分化简，最终结果带繁分式。",
+        "improvement": "养成逐步分步计算习惯，每步标注依据，分式方程先约分再通分，结果代回原条件验证。"
+      },
+      {
+        "title": "概念理解与数形结合不足",
+        "lostPoints": 3,
+        "questions": "统练四 选7·选10·周测三 选8",
+        "problem": "选7忽视曲线x=√(1-y²)仅表示右半圆（x≥0）的几何限制，斜率范围判断错误；选10对椭圆与双曲线共焦点条件下e₁、e₂的倒数关系未建立图形直观；周测三选8把直线与圆交点个数问题当代数题硬算，未先画草图定参数。",
+        "improvement": "复习圆锥曲线定义与基本量对比，遇到含根号方程先写等价条件（x≥0），交点与参数范围问题先画图再列式。"
+      },
+      {
+        "title": "综合题方法与步骤不完整",
+        "lostPoints": 2,
+        "questions": "统练四 15·18(II)·18(III)",
+        "problem": "第15题多选漏验结论③（面积最大值为6）只得2分；18(II)已列出y₁(x₂−m)+y₂(x₁−m)=0，但未将韦达定理代入解出m，止步中途；18(III)完全未作答，面积最值的设线—联立—韦达—求最值流程没有搭建起来。",
+        "improvement": "多选逐项验证不留死角；限时完成3道设线—韦达—求最值的完整解析几何大题，强制写到最值为止。"
+      }
+    ]
+  },
+  "suggestions": [
+    {
+      "title": "圆锥曲线基本量辨析",
+      "practicePoint": "整理椭圆与双曲线中a、b、c、长轴、短轴、焦距对照表，完成5道由轴长/焦点条件求标准方程的填空题。",
+      "selfCheck": "连续3道题能口头说出每个量的来源与单位，无轴长/半轴混淆。"
+    },
+    {
+      "title": "解析几何大题完整流程",
+      "practicePoint": "针对第18题类型，限时25分钟完成3道'设线—联立—韦达—求最值'大题，对照评分标准自批。",
+      "selfCheck": "每题六个步骤齐全，答案与参考答案一致，无中途放弃。"
+    },
+    {
+      "title": "运算规范性训练",
+      "practicePoint": "每天4道分式方程与系数化简题，要求逐步写依据并代回检验，持续一周。",
+      "selfCheck": "一周后无漏除系数、无繁分式残留，化简题全对。"
+    }
+  ],
+  "examTips": [
+    "轴长半轴先分清，基本量写依据",
+    "含根号方程写条件，先画图再列式",
+    "多选逐项验证，不留死角",
+    "大题写到最值，不留空白"
+  ]
+}`;
+
+export interface WrongQuestionAnalysisPromptOptions {
+    studentContext?: string;
+    wrongItemsContext?: string;
+    customTemplate?: string;
+    customExample?: string;
+}
+
+/**
+ * 生成错题分析提示词
+ * @param options - 学生信息、错题清单与自定义模板/实例（可在设置中修改）
+ */
+export function generateWrongQuestionAnalysisPrompt(options: WrongQuestionAnalysisPromptOptions = {}): string {
+    const template = options.customTemplate?.trim() || DEFAULT_WRONG_QUESTION_ANALYSIS_TEMPLATE;
+    return replaceVariables(template, {
+        student_context: options.studentContext?.trim() || '（未提供学生姓名与班级信息）',
+        wrong_items_context: options.wrongItemsContext?.trim() || '（未提供错题清单）',
+        example_report: options.customExample?.trim() || DEFAULT_WRONG_QUESTION_ANALYSIS_EXAMPLE,
+    }).trim();
+}

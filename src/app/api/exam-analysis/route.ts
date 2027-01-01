@@ -24,7 +24,7 @@ export async function GET() {
         if (!user) return unauthorized("User not found");
 
         const reports = await prisma.examAnalysisReport.findMany({
-            where: { userId: user.id },
+            where: { userId: user.id, type: 'exam' },
             orderBy: { createdAt: 'desc' },
             select: {
                 id: true,

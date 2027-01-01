@@ -1,8 +1,10 @@
 // Re-export the Zod-validated type from schema.ts
 export type { ParsedQuestionFromSchema as ParsedQuestion } from './schema';
 export type { ExamAnalysisFromSchema as ExamAnalysisResult } from './schema';
+export type { WrongQuestionAnalysisFromSchema as WrongQuestionAnalysisResult } from './schema';
 import type { ParsedQuestionFromSchema } from './schema';
 import type { ExamAnalysisFromSchema } from './schema';
+import type { WrongQuestionAnalysisFromSchema } from './schema';
 
 // Import and re-export MistakeStatus from the single source of truth
 import type { MistakeStatus } from '../mistake-status';
@@ -54,6 +56,15 @@ export interface ExamAnalysisContext {
     hasStudentAnswers: boolean; // 是否提供了学生作答图片
 }
 
+export interface WrongQuestionAnalysisContext {
+    studentName?: string;
+    classInfo?: string;
+    sources: string[]; // 选中的题目来源列表
+    wrongItemsText: string; // 错题清单文本（含题号/错答/解析/知识点/章节路径）
+    attachedImageCount: number; // 实际附带的错题图片数（与图片顺序一一对应的说明）
+    truncated: boolean; // 错题超过上限被截断
+}
+
 export interface AIService {
     analyzeImage(imageBase64: string, mimeType?: string, language?: 'zh' | 'en', grade?: 7 | 8 | 9 | 10 | 11 | 12 | null, subject?: string | null, gradeSemester?: string | null): Promise<ParsedQuestionFromSchema>;
     generateSimilarQuestion(originalQuestion: string, knowledgePoints: string[], language?: 'zh' | 'en', difficulty?: DifficultyLevel, gradeSemester?: string | null): Promise<ParsedQuestionFromSchema>;
@@ -63,6 +74,7 @@ export interface AIService {
     generateVocabExamples(word: string, sentence?: string): Promise<VocabExamplesResult>;
     classifyDocument(filename: string, textExcerpt: string, subjectNames: string[]): Promise<ClassifyDocumentResult>;
     analyzeExamPaper(paperImages: ExamAnalysisImage[], studentImages: ExamAnalysisImage[], context: ExamAnalysisContext): Promise<ExamAnalysisFromSchema>;
+    analyzeWrongQuestions(images: ExamAnalysisImage[], context: WrongQuestionAnalysisContext): Promise<WrongQuestionAnalysisFromSchema>;
 }
 
 export interface AIConfig {

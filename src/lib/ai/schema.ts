@@ -69,14 +69,10 @@ export type ClassifyDocumentFromSchema = z.infer<typeof ClassifyDocumentSchema>;
  */
 const LooseNumber = z.coerce.number();
 
-export const ExamAnalysisSchema = z.object({
-    examName: z.string().min(1).catch('数学试卷'),
+// 试卷分析 / 错题分析共用的报告主体（错题模式下 lossAnalysis.items[].lostPoints 承载"涉及题数"）
+const ExamAnalysisReportBase = {
     studentName: z.string().optional().default(''),
     classInfo: z.string().optional().default(''),
-    score: LooseNumber,
-    fullScore: LooseNumber,
-    choiceScore: z.string().optional().default(''),
-    nonChoiceScore: z.string().optional().default(''),
     overall: z.string().min(1),
     knowledgeModules: z.array(z.object({ name: z.string(), scorePct: LooseNumber })).default([]),
     difficulty: z.array(z.object({ level: z.string(), got: LooseNumber, total: LooseNumber })).default([]),
@@ -98,14 +94,47 @@ export const ExamAnalysisSchema = z.object({
         selfCheck: z.string().optional().default(''),
     })).default([]),
     examTips: z.array(z.string()).default([]),
+};
+
+export const ExamAnalysisSchema = z.object({
+    examName: z.string().min(1).catch('数学试卷'),
+    score: LooseNumber,
+    fullScore: LooseNumber,
+    choiceScore: z.string().optional().default(''),
+    nonChoiceScore: z.string().optional().default(''),
+    ...ExamAnalysisReportBase,
 });
 
 export type ExamAnalysisFromSchema = z.infer<typeof ExamAnalysisSchema>;
 
 /**
+ * 错题分析报告（wrong-question-analysis）：无卷面分数语义，
+ * totalQuestions 为检索到的错题数，lossAnalysis 按错因聚类（lostPoints=涉及题数）
+ */
+export const WrongQuestionAnalysisSchema = z.object({
+    examName: z.string().min(1).catch('错题分析报告'),
+    reportType: z.string().optional().default('wrongQuestions'),
+    totalQuestions: LooseNumber.catch(0),
+    ...ExamAnalysisReportBase,
+});
+
+export type WrongQuestionAnalysisFromSchema = z.infer<typeof WrongQuestionAnalysisSchema>;
+
+/**
  * 从 AI 响应文本中提取并解析试卷分析 JSON（容错：markdown 围栏、前后杂文本、可修复的格式错误）
  */
 export function parseExamAnalysisJson(text: string): ExamAnalysisFromSchema {
+    return ExamAnalysisSchema.parse(extractAnalysisJsonObject(text, 'AI 未返回有效的试卷分析 JSON'));
+}
+
+/**
+ * 错题分析报告 JSON 解析（容错策略同上）
+ */
+export function parseWrongQuestionAnalysisJson(text: string): WrongQuestionAnalysisFromSchema {
+    return WrongQuestionAnalysisSchema.parse(extractAnalysisJsonObject(text, 'AI 未返回有效的错题分析 JSON'));
+}
+
+function extractAnalysisJsonObject(text: string, emptyMessage: string): unknown {
     let jsonStr = text.trim();
     const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (fenceMatch) {
@@ -114,7 +143,7 @@ export function parseExamAnalysisJson(text: string): ExamAnalysisFromSchema {
     const objStart = jsonStr.indexOf('{');
     const objEnd = jsonStr.lastIndexOf('}');
     if (objStart === -1 || objEnd === -1 || objEnd <= objStart) {
-        throw new Error('AI 未返回有效的试卷分析 JSON');
+        throw new Error(emptyMessage);
     }
     jsonStr = jsonStr.substring(objStart, objEnd + 1);
 
@@ -124,7 +153,7 @@ export function parseExamAnalysisJson(text: string): ExamAnalysisFromSchema {
     } catch {
         parsed = JSON.parse(jsonrepair(jsonStr));
     }
-    return ExamAnalysisSchema.parse(parsed);
+    return parsed;
 }
 
 /**

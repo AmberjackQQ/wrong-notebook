@@ -283,7 +283,7 @@ describe('/api/exam-analysis GET 列表', () => {
         expect(data.reports).toEqual(rows);
         expect(mocks.mockPrismaReport.findMany).toHaveBeenCalledWith(
             expect.objectContaining({
-                where: { userId: 'user-123' },
+                where: { userId: 'user-123', type: 'exam' },
                 orderBy: { createdAt: 'desc' },
                 select: expect.not.objectContaining({ resultJson: true }),
             })

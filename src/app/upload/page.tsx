@@ -13,7 +13,7 @@ import { AnalyzeResponse, Notebook, AppConfig } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { processImageFile } from "@/lib/image-utils";
-import { Upload, BookOpen, Tags, LogOut, BarChart3, PenLine, QrCode, Printer, FileSearch } from "lucide-react";
+import { Upload, BookOpen, Tags, LogOut, BarChart3, PenLine, QrCode, Printer, FileSearch, ClipboardList } from "lucide-react";
 import { SettingsDialog } from "@/components/settings-dialog";
 import { BroadcastNotification } from "@/components/broadcast-notification";
 import { signOut } from "next-auth/react";
@@ -721,6 +721,17 @@ function HomeContent() {
                             >
                                 <FileSearch className="h-4 w-4 mr-1" />
                                 <span className="hidden sm:inline">试卷分析</span>
+                            </Button>
+                        </Link>
+                        <Link href="/wrong-question-analysis">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="px-2"
+                                title="错题分析助手"
+                            >
+                                <ClipboardList className="h-4 w-4 mr-1" />
+                                <span className="hidden sm:inline">错题分析</span>
                             </Button>
                         </Link>
                         <Link href="/print-stats">

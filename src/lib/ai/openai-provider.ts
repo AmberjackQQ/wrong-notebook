@@ -1,8 +1,8 @@
 import OpenAI from "openai";
-import { AIService, ParsedQuestion, DifficultyLevel, AIConfig, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult, ExamAnalysisImage, ExamAnalysisContext, ExamAnalysisResult } from "./types";
-import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, generateExamAnalysisPrompt, getSubjectLabel } from './prompts';
+import { AIService, ParsedQuestion, DifficultyLevel, AIConfig, ReanswerQuestionResult, GeogebraAnalysisResult, KnowledgeTagsOptions, VocabExamplesResult, ClassifyDocumentResult, ExamAnalysisImage, ExamAnalysisContext, ExamAnalysisResult, WrongQuestionAnalysisContext, WrongQuestionAnalysisResult } from "./types";
+import { generateAnalyzePrompt, generateSimilarQuestionPrompt, generateGeogebraPrompt, generateKnowledgeTagsPrompt, generateVocabExamplesPrompt, generateClassifyDocumentPrompt, generateExamAnalysisPrompt, generateWrongQuestionAnalysisPrompt, getSubjectLabel } from './prompts';
 import { getAppConfig } from '../config';
-import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml, parseExamAnalysisJson } from './schema';
+import { safeParseParsedQuestion, parseVocabExamplesXml, parseClassifyXml, parseExamAnalysisJson, parseWrongQuestionAnalysisJson } from './schema';
 import { getMathTagsFromDB, getTagsFromDB } from './tag-service';
 import { createLogger } from '../logger';
 import { normalizeMistakeStatusForSave } from '../mistake-status';
@@ -550,6 +550,74 @@ export class OpenAIProvider implements AIService {
         }
     }
 
+    async analyzeWrongQuestions(images: ExamAnalysisImage[], context: WrongQuestionAnalysisContext): Promise<WrongQuestionAnalysisResult> {
+        const config = getAppConfig();
+        const studentContext = [
+            context.studentName ? `学生姓名：${context.studentName}` : null,
+            context.classInfo ? `班级/学号：${context.classInfo}` : null,
+            context.sources.length > 0 ? `题目来源：${context.sources.join('、')}` : null,
+            context.attachedImageCount > 0
+                ? `已附带 ${context.attachedImageCount} 张错题图片（按错题清单顺序排列）。`
+                : '未附带错题图片，请完全依据错题清单文本分析。',
+            context.truncated ? '注意：错题数量超过上限，清单已截断，请仅分析清单中实际给出的错题。' : null,
+        ].filter(Boolean).join('\n');
+
+        const prompt = generateWrongQuestionAnalysisPrompt({
+            studentContext,
+            wrongItemsContext: context.wrongItemsText,
+            customTemplate: config.prompts?.wrongQuestionAnalysis,
+            customExample: config.prompts?.wrongQuestionAnalysisExample,
+        });
+
+        logger.info({
+            provider: 'OpenAI',
+            model: this.model,
+            sources: context.sources,
+            images: images.length,
+        }, 'Wrong-question Analysis Request');
+
+        // glm-5.4 思考 token 与 max_tokens 共享 16384 上限，图片多时思考可能耗尽预算致 content 为空：
+        // 空响应时依次降级——图片减半 → 纯文本重试
+        let attemptImages = images;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const imageParts = attemptImages.map((img) => ({
+                    type: "image_url" as const,
+                    image_url: { url: `data:${img.mimeType};base64,${img.data}` },
+                }));
+
+                const response = await this.openai.chat.completions.create({
+                    model: this.model,
+                    messages: [
+                        { role: "user", content: imageParts.length > 0 ? [{ type: "text", text: prompt }, ...imageParts] : prompt },
+                    ],
+                    max_tokens: this.maxTokens,
+                });
+
+                const choice = response.choices[0];
+                logger.info({
+                    usage: response.usage,
+                    finishReason: choice?.finish_reason,
+                    attemptImages: attemptImages.length,
+                }, 'Wrong-question analysis response stats');
+                const text = choice?.message?.content || '';
+                if (!text) throw new Error("Empty response from AI");
+                return parseWrongQuestionAnalysisJson(text);
+            } catch (error) {
+                const isEmpty = error instanceof Error && error.message.toLowerCase().includes('empty response');
+                if (isEmpty && attemptImages.length > 0) {
+                    const next = attempt === 0 ? attemptImages.slice(0, Math.ceil(attemptImages.length / 2)) : [];
+                    logger.warn({ from: attemptImages.length, to: next.length }, 'Empty AI content, retrying with fewer images');
+                    attemptImages = next;
+                    continue;
+                }
+                logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during wrong-question analysis');
+                this.handleError(error);
+                throw error;
+            }
+        }
+    }
+
     async suggestKnowledgeTags(questionText: string, options?: KnowledgeTagsOptions): Promise<string[]> {
         const config = getAppConfig();
         const subjectKey = options?.subject || '';
@@ -659,6 +727,10 @@ export class OpenAIProvider implements AIService {
         logger.error({ error }, 'OpenAI error');
         if (error instanceof Error) {
             const msg = error.message.toLowerCase();
+            // glm-5.4 始终深度思考，图片多时思考 token 可耗尽 max_tokens 导致 content 为空
+            if (msg.includes('empty response')) {
+                throw new Error("AI_EMPTY_RESPONSE: AI 未返回内容（思考预算可能耗尽），请减少题目来源数量或稍后重试");
+            }
             if (msg.includes('fetch failed') || msg.includes('network') || msg.includes('connect')) {
                 throw new Error("AI_CONNECTION_FAILED");
             }

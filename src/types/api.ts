@@ -187,6 +187,8 @@ export interface AppConfig {
         knowledgeTags?: string;
         examAnalysis?: string;
         examAnalysisExample?: string;
+        wrongQuestionAnalysis?: string;
+        wrongQuestionAnalysisExample?: string;
     };
     chatAssistant?: {
         skills?: {

@@ -48,6 +48,8 @@ export interface AppConfig {
         knowledgeTags?: string;
         examAnalysis?: string; // 试卷分析指令模板
         examAnalysisExample?: string; // 试卷分析 few-shot 实例
+        wrongQuestionAnalysis?: string; // 错题分析指令模板
+        wrongQuestionAnalysisExample?: string; // 错题分析 few-shot 实例
     };
     timeouts?: {
         analyze?: number; // 毫秒

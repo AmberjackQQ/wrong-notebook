@@ -235,13 +235,14 @@ model ExamAnalysisReport {
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  examName    String   // 试卷名（AI 从试卷提取）
+  examName    String   // 试卷名（AI 从试卷提取）；错题分析报告存标题
   studentName String?  // 学生姓名
   classInfo   String?  // 班级/学号等信息
   score       Int?     // 总得分
   fullScore   Int?     // 满分
-  sourceName  String?  // 匹配错题用的题目来源
-  resultJson  String   // 完整 ExamAnalysisResult JSON
+  sourceName  String?  // 匹配错题用的题目来源；错题分析报告存来源合集（顿号分隔）
+  type        String   @default("exam") // exam=试卷分析 wrongQuestions=错题分析
+  resultJson  String   // 完整报告 JSON（含 reportType）
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
