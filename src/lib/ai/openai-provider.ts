@@ -526,27 +526,49 @@ export class OpenAIProvider implements AIService {
             hasWrongItems: !!context.wrongItemsText,
         }, 'Exam Analysis Request');
 
-        try {
-            const imageParts = [...paperImages, ...studentImages].map((img) => ({
-                type: "image_url" as const,
-                image_url: { url: `data:${img.mimeType};base64,${img.data}` },
-            }));
+        // glm-5.4 思考 token 与 max_tokens 共享 16384 上限，图片多时思考可能耗尽预算致 content 为空：
+        // 空响应时依次降级——图片减半 → 纯文本重试
+        let attemptImages = [...paperImages, ...studentImages];
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const imageParts = attemptImages.map((img) => ({
+                    type: "image_url" as const,
+                    image_url: { url: `data:${img.mimeType};base64,${img.data}` },
+                }));
 
-            const response = await this.openai.chat.completions.create({
-                model: this.model,
-                messages: [
-                    { role: "user", content: [{ type: "text", text: prompt }, ...imageParts] },
-                ],
-                max_tokens: this.maxTokens,
-            });
+                const response = await this.openai.chat.completions.create({
+                    model: this.model,
+                    messages: [
+                        { role: "user", content: imageParts.length > 0 ? [{ type: "text", text: prompt }, ...imageParts] : prompt },
+                    ],
+                    max_tokens: this.maxTokens,
+                });
 
-            const text = response.choices[0]?.message?.content || '';
-            if (!text) throw new Error("Empty response from AI");
-            return parseExamAnalysisJson(text);
-        } catch (error) {
-            logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during exam analysis');
-            this.handleError(error);
-            throw error;
+                const choice = response.choices[0];
+                logger.info({
+                    usage: response.usage,
+                    finishReason: choice?.finish_reason,
+                    attemptImages: attemptImages.length,
+                }, 'Exam analysis response stats');
+                const text = choice?.message?.content || '';
+                if (!text) throw new Error("Empty response from AI");
+                const parsed = parseExamAnalysisJson(text);
+                // 截断输出经 jsonrepair 会静默丢失 JSON 末尾的 suggestions/examTips，必须重试
+                if (choice?.finish_reason === 'length') throw new Error("Truncated response from AI");
+                return parsed;
+            } catch (error) {
+                const msg = error instanceof Error ? error.message.toLowerCase() : '';
+                const retryable = msg.includes('empty response') || msg.includes('truncated response');
+                if (retryable && attemptImages.length > 0) {
+                    const next = attempt === 0 ? attemptImages.slice(0, Math.ceil(attemptImages.length / 2)) : [];
+                    logger.warn({ from: attemptImages.length, to: next.length, reason: msg.includes('empty') ? 'empty' : 'truncated' }, 'Incomplete AI content, retrying with fewer images');
+                    attemptImages = next;
+                    continue;
+                }
+                logger.error({ error, stack: error instanceof Error ? error.stack : undefined }, 'Error during exam analysis');
+                this.handleError(error);
+                throw error;
+            }
         }
     }
 
@@ -602,12 +624,16 @@ export class OpenAIProvider implements AIService {
                 }, 'Wrong-question analysis response stats');
                 const text = choice?.message?.content || '';
                 if (!text) throw new Error("Empty response from AI");
-                return parseWrongQuestionAnalysisJson(text);
+                const parsed = parseWrongQuestionAnalysisJson(text);
+                // 截断输出经 jsonrepair 会静默丢失 JSON 末尾的 suggestions/examTips，必须重试
+                if (choice?.finish_reason === 'length') throw new Error("Truncated response from AI");
+                return parsed;
             } catch (error) {
-                const isEmpty = error instanceof Error && error.message.toLowerCase().includes('empty response');
-                if (isEmpty && attemptImages.length > 0) {
+                const msg = error instanceof Error ? error.message.toLowerCase() : '';
+                const retryable = msg.includes('empty response') || msg.includes('truncated response');
+                if (retryable && attemptImages.length > 0) {
                     const next = attempt === 0 ? attemptImages.slice(0, Math.ceil(attemptImages.length / 2)) : [];
-                    logger.warn({ from: attemptImages.length, to: next.length }, 'Empty AI content, retrying with fewer images');
+                    logger.warn({ from: attemptImages.length, to: next.length, reason: msg.includes('empty') ? 'empty' : 'truncated' }, 'Incomplete AI content, retrying with fewer images');
                     attemptImages = next;
                     continue;
                 }
